@@ -3,26 +3,31 @@ from django.contrib.auth import get_user_model
 from django.urls import reverse
 from django.utils import timezone
 
-from blog.models import Post
+from blog.models import Category, Post
 
 
 @pytest.mark.django_db
 def test_deleted_category_fallback_on_public_post_and_profile(client):
     author = get_user_model().objects.create_user(username='author')
+    category = Category.objects.create(title='Категория', slug='category')
     post = Post.objects.create(
         title='Пост без категории',
         text='Текст',
         pub_date=timezone.now(),
         author=author,
-        category=None,
+        category=category,
     )
+    category.delete()
+
     for url in (
         reverse('blog:post_detail', args=(post.pk,)),
         reverse('blog:profile', args=(author.username,)),
     ):
         response = client.get(url)
         assert response.status_code == 200
-        assert 'Без категории' in response.content.decode()
+        content = response.content.decode()
+        assert 'Без категории' in content
+        assert 'Выбранная категория снята с публикации админом' not in content
 
 
 @pytest.mark.django_db
