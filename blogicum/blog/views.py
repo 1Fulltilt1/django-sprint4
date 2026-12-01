@@ -1,7 +1,7 @@
 from django.contrib.auth import get_user_model
 from django.contrib.auth.decorators import login_required
 from django.core.paginator import Paginator
-from django.db.models import Count
+from django.db.models import Count, Q
 from django.shortcuts import get_object_or_404, redirect, render
 from django.utils import timezone
 
@@ -19,15 +19,15 @@ def annotate_posts(queryset):
         'author', 'location', 'category'
     ).annotate(
         comment_count=Count('comments')
-    ).order_by('-pub_date')
+    ).order_by('-pub_date', '-id')
 
 
 def filter_published(queryset):
-    """Опубликованные посты с наступившей датой из опубликованных категорий."""
+    """Доступные посты с наступившей датой и допустимой категорией."""
     return queryset.filter(
+        Q(category__isnull=True) | Q(category__is_published=True),
         is_published=True,
         pub_date__lte=timezone.now(),
-        category__is_published=True,
     )
 
 
@@ -83,8 +83,11 @@ def profile(request, username):
 
 
 @login_required
-def edit_profile(request):
-    form = UserEditForm(request.POST or None, instance=request.user)
+def edit_profile(request, username):
+    profile = get_object_or_404(User, username=username)
+    if profile != request.user:
+        return redirect('blog:profile', username)
+    form = UserEditForm(request.POST or None, instance=profile)
     if form.is_valid():
         form.save()
         return redirect('blog:profile', request.user.username)
